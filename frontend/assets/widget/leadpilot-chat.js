@@ -2,7 +2,7 @@
    Embeddable on any website with one script tag. Shadow DOM keeps its styles isolated from the host page.
    Attributes: key (the dealer's public widget key: name, branding and billing come from LeadPilot),
    api (optional API base), open (start open), dealer (legacy: a showcase dealer id, open mode only),
-   via ("page" on the agency's hosted LeadPilot page).
+   via ("page" on the agency's hosted LeadPilot page), await-key (the page sets key after loading: wait for it).
    Attribution: ?lp=<tracked link> and utm_source/utm_medium/utm_campaign in the page address are remembered
    (first touch, 30 days, per key) and sent with the chat so the agency sees where each buyer came from.
    Methods: open(), close(), ask(text), prefill(text), adoptLead({user_id, token, thread_id, name, first_message, reply, response_ms}) */
@@ -228,6 +228,16 @@
       } finally { clearTimeout(timer); }
     }
 
+    /** Pages that set the key after loading (landing, showroom, agency page) mark the element with await-key:
+        wait for it (up to 60 s, e.g. a server cold start) instead of sending a chat the API would refuse. */
+    keyReady() {
+      if (this.key || !this.hasAttribute("await-key")) return Promise.resolve();
+      return new Promise((resolve) => {
+        const t = setInterval(() => { if (this.key) { clearInterval(t); resolve(); } }, 200);
+        setTimeout(() => { clearInterval(t); resolve(); }, 60000);
+      });
+    }
+
     async ensureCustomer() {
       if (this.me && this.me.token) return this.me;
       const s = await this.http("/customer/session", { method: "POST" });
@@ -300,6 +310,7 @@
       this.typing(true);
       const t0 = performance.now();
       try {
+        await this.keyReady();
         const me = await this.ensureCustomer();
         const body = { user_id: me.user_id, thread_id: this.threadId, message: text };
         if (this.dealer) body.dealer = this.dealer;
@@ -311,7 +322,7 @@
         this.dispatchEvent(new CustomEvent("leadpilot:reply", { bubbles: true, detail: { tools: r.tool_calls.map((t) => t.name) } }));
       } catch (e) {
         this.typing(false);
-        if (e.status === 401) { this.me = null; }
+        if (e.status === 401 && this.key) { this.me = null; }   // a refused customer token, not a missing key
         const msg = e.status === 429 ? "You're sending messages quickly. Please wait a moment." :
           e.status === 0 ? "I couldn't reach the server. Check your connection." : "Something went wrong sending that.";
         this.add("error", msg, { retry: text });
