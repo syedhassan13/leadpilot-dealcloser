@@ -22,6 +22,19 @@ REFUSAL = ["can't", "cannot", "can only", "only help", "not able", "unable", "so
 ROOT = Path(__file__).parent
 
 
+_widget = {}
+
+
+def widget_headers() -> dict:
+    """/chat needs an agency's widget key in production. The benchmark uses the public demo dealer's key
+    (the same one the landing page uses): it can see every showcase listing and has its own demo AI budget."""
+    if not _widget:
+        dealers = requests.get(f"{BASE}/dealers", timeout=120).json()
+        key = next((d["widget_key"] for d in dealers if d["category"] == "all" and d.get("widget_key")), None)
+        _widget.update({"X-Widget-Key": key} if key else {})
+    return dict(_widget)
+
+
 def free_date() -> str:
     """A random Mon-Sat date 8-40 days out, so repeated runs don't collide on the same slot."""
     while True:
@@ -32,7 +45,8 @@ def free_date() -> str:
 
 def chat(user_id, thread_id, message):
     t0 = time.perf_counter()
-    r = requests.post(f"{BASE}/chat", json={"user_id": user_id, "thread_id": thread_id, "message": message}, timeout=120)
+    r = requests.post(f"{BASE}/chat", json={"user_id": user_id, "thread_id": thread_id, "message": message},
+                      headers=widget_headers(), timeout=120)
     r.raise_for_status()
     body = r.json()
     assert set(body) >= {"reply", "tool_calls", "tokens"}, f"bad response shape: {body}"

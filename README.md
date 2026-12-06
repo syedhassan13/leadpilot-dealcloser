@@ -182,17 +182,25 @@ tests.json bench.py security_tests.py
 - **Accessibility:** visible focus rings, reduced-motion support, ARIA states and keyboard access (`/` to search the console).
 - **Every view** has loading, empty and error-with-retry states.
 
-## Agent API (graded)
+## Agent API
+
+Every chat belongs to an agency: send its public widget key (the key in the agency's install snippet).
 
 ```bash
-curl -X POST "$API/chat" -H "Content-Type: application/json" \
+curl -X POST "$API/chat" -H "Content-Type: application/json" -H "X-Widget-Key: wk_..." \
   -d '{"user_id":"ali","thread_id":"t1","message":"I want a 3 bed house, budget 2 crore"}'
 # {"reply":"...","tool_calls":[{"name":"save_lead_details","args":{...}},{"name":"search_inventory","args":{...}}],"tokens":{"in":5867,"out":464}}
 curl "$API/health"   # ok
 ```
-An optional `"dealer": "skyline" | "autohub"` field scopes the conversation to one dealer, and the response shape is unchanged.
-Ids issued by the website (`lp_…`) also need their `X-User-Token`. Any other id is open, as the assignment requires
-(a documented, accepted risk).
+
+- **Without a key:** the call gets `401`.
+- **Billing:** the conversation is counted against that agency's plan.
+- **Optional `src`:** an optional `src` object (`link`, `utm_source`, `utm_medium`, `utm_campaign`) records where the buyer came from.
+- **Website ids:** ids issued by the website (`lp_…`) also need their `X-User-Token`.
+- **Testing:** `bench.py` and `security_tests.py` use the public demo dealer's key from `GET /dealers`.
+
+The assignment's graded version accepted calls with no key. That mode was switched off after grading: it is
+`CHAT_REQUIRE_KEY`, on by default in production.
 
 ## Embed the widget on a dealer website
 
@@ -357,8 +365,7 @@ codes. Managers can turn it off.
    - follow-up: one variable
    - staff alert: one variable
 
-**Locking down `/chat` after grading.** By default `/chat` without a key stays open, because the assignment's grader
-calls it with no key. Set `CHAT_REQUIRE_KEY=true` on Render after grading. Every chat then needs a valid
+**`/chat` is locked down.** Since grading finished, `CHAT_REQUIRE_KEY` is on (the production default). Every chat needs a valid
 `X-Widget-Key` and is billed to that dealer.
 
 ## Going live (phase 3): configuration only
@@ -369,7 +376,7 @@ The owner console's **System & go-live** page shows each item below as ready or 
 | Step | Where | What changes |
 |---|---|---|
 | Your own AI key | Render → Environment → `ANTHROPIC_API_KEY` | Replaces the workshop key. Nothing else changes. Plan limits, the global daily cap (`AI_TURNS_PER_DAY`) and per-agency usage keep working. Set a monthly spend limit in the Anthropic console. |
-| Lock down `/chat` | `CHAT_REQUIRE_KEY=true` | After grading. Every chat must then carry an agency's widget key and is billed to that agency. |
+| Lock down `/chat` | `CHAT_REQUIRE_KEY=true` | Done: on by default in production. Every chat carries an agency's widget key and is billed to that agency. |
 | Always-on hosting | Render → Starter plan | The free plan sleeps; WhatsApp needs a server that answers Meta at once. |
 | Meta channels | `META_APP_SECRET` (plus `CHANNEL_KEY` and `META_VERIFY_TOKEN`, already set) | Switches live WhatsApp, Messenger, Instagram and lead forms on. Agencies then connect their accounts in Console → Channels; their demo channels keep working beside the live ones. |
 | An agency | Owner console → Dealers → New dealer | No code: name, plan, branding, listings (CSV), policies; the manager adds the team. |
@@ -450,7 +457,9 @@ Tests: `cd backend && pytest` · `python bench.py` · `python security_tests.py 
 - **Free-tier hosting.** Render sleeps after 15 idle minutes. A keep-alive ping runs every 10 minutes, but a cold start can still take about 30–60 s.
 - **The widget on other sites.** It uses the host page's fonts if they load, otherwise system fonts.
 - **Language.** It is tested in English. It understands everyday Roman Urdu confirmations but has not been tested for full Urdu conversations.
-- **Open `/chat`.** The open `/chat` endpoint is required by the assignment's grader. Switch it off after grading with `CHAT_REQUIRE_KEY=true`.
+- **Public demo budget.** The landing-page and showroom chats (showcase dealers) share their own daily AI budget
+  (`SHOWCASE_AI_TURNS_PER_DAY`, default 500). When it runs out the demo replies "busy" until the next day; paying
+  agencies are not affected.
 
 ## Workshop concepts used
 

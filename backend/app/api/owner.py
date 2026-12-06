@@ -85,7 +85,7 @@ def system(_: str = Depends(super_admin)):
         {"id": "database", "label": "Database", "ok": is_postgres(), "detail": "Postgres" if is_postgres() else "SQLite (development)",
          "how": "DATABASE_URL (Supabase)."},
         {"id": "lockdown", "label": "Every chat needs an agency key", "ok": config.CHAT_REQUIRE_KEY,
-         "detail": "on" if config.CHAT_REQUIRE_KEY else "off (open /chat for the assignment's grader)",
+         "detail": "on" if config.CHAT_REQUIRE_KEY else "off: /chat answers without a key (set CHAT_REQUIRE_KEY=true)",
          "how": "After grading: CHAT_REQUIRE_KEY=true."},
         {"id": "meta", "label": "WhatsApp / Messenger / Instagram / lead forms", "ok": channels.enabled(),
          "detail": "live" if channels.enabled() else "demo channels only (no Meta app secret yet)",

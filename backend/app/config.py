@@ -47,8 +47,7 @@ MAX_FOLLOWUPS_PER_RUN = int(os.getenv("MAX_FOLLOWUPS_PER_RUN", "20"))
 PRICE_IN_PER_M = 0.10
 PRICE_OUT_PER_M = 0.50
 
-# Lock-down switch. False keeps POST /chat open without a key (the assignment's grader needs that).
-# Set CHAT_REQUIRE_KEY=true after grading: then every chat must carry a dealer widget key.
+# Lock-down switch: every /chat call needs an agency widget key. On by default in production (grading is over).
 # Public addresses. Tracked links (QR codes) live on the API (/l/<id>) and send buyers to the agency page on the
 # website (/a/<agency>). In development the API also serves the website, so both default to the local server.
 PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "https://leadpilot-api-hhys.onrender.com" if PRODUCTION
@@ -60,7 +59,10 @@ META_APP_SECRET = os.getenv("META_APP_SECRET", "")          # verifies webhook s
 META_VERIFY_TOKEN = os.getenv("META_VERIFY_TOKEN", "")      # answers Meta's webhook subscription check
 CHANNEL_KEY = os.getenv("CHANNEL_KEY", "")                  # Fernet key that encrypts agencies' Meta tokens
 GRAPH_API_VERSION = os.getenv("GRAPH_API_VERSION", "v23.0")
-CHAT_REQUIRE_KEY = os.getenv("CHAT_REQUIRE_KEY", "false").lower() in ("1", "true", "yes")
+CHAT_REQUIRE_KEY = os.getenv("CHAT_REQUIRE_KEY", "true" if PRODUCTION else "false").lower() in ("1", "true", "yes")
+# The public demo (showcase dealers on the landing page and showroom) gets its own daily AI budget, so someone
+# hammering the demo can never use up the global cap that paying agencies rely on.
+SHOWCASE_AI_TURNS_PER_DAY = int(os.getenv("SHOWCASE_AI_TURNS_PER_DAY", "500"))
 
 # Plans: monthly buyer-conversation allowance (None = no limit, for internal accounts) and features.
 # Every plan includes the website chat, the agency page, the call-back form, tracked links/QR codes and source

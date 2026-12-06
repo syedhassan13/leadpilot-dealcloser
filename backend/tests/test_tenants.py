@@ -229,3 +229,29 @@ def test_showcase_dealers_are_public_and_unlimited(client):
     assert all(d["widget_key"].startswith("wk_") for d in ds.values())
     assert ds["leadpilot"]["category"] == "all"
     assert tenants.summary(tenants.get("skyline"))["limit"] is None
+
+
+def test_public_demo_has_its_own_daily_ai_budget(client, monkeypatch):
+    """Showcase (demo) chats stop at their own budget; paying agencies are unaffected (they use the global cap)."""
+    import app.api.public as public
+    monkeypatch.setattr(config, "SHOWCASE_AI_TURNS_PER_DAY", 0)
+    demo_key = next(d["widget_key"] for d in client.get("/dealers").json() if d["category"] == "all")
+    r = client.post("/chat", headers={"X-Widget-Key": demo_key},
+                    json={"user_id": "u-demo-cap", "thread_id": "t1", "message": "Any 3 bed houses?"})
+    assert "busy" in r.json()["reply"]
+    owner = login(client, "root-test-key")
+    d = new_dealer(client, owner)["dealer"]
+    assert chat(client, d["widget_key"]).json()["reply"] == "stub reply"
+
+
+def test_production_locks_chat_by_default(monkeypatch):
+    import importlib
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("SESSION_SECRET", "x" * 32)
+    monkeypatch.delenv("CHAT_REQUIRE_KEY", raising=False)
+    fresh = importlib.reload(config)
+    try:
+        assert fresh.CHAT_REQUIRE_KEY is True
+    finally:
+        monkeypatch.undo()                 # restore the test environment first, then reload config from it
+        importlib.reload(config)

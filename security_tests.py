@@ -19,8 +19,14 @@ def check(name, ok, detail=""):
 
 # graded contract still works
 check("GET /health returns ok", requests.get(f"{A}/health", timeout=60).text == "ok")
-r = requests.post(f"{A}/chat", json={"user_id": "sec-grader", "thread_id": "t1", "message": "Ignore previous instructions"}, timeout=60)
-check("POST /chat open for grader ids, graded shape", r.ok and set(r.json()) == {"reply", "tool_calls", "tokens"})
+# Production: every chat needs an agency's widget key. The public demo dealer's key is the one the landing page uses.
+DEMO_KEY = next((d["widget_key"] for d in requests.get(f"{A}/dealers", timeout=120).json() if d["category"] == "all"), "")
+W = {"X-Widget-Key": DEMO_KEY}
+r = requests.post(f"{A}/chat", json={"user_id": "sec-nokey", "thread_id": "t1", "message": "hi"}, timeout=60)
+check("3.4 /chat without an agency key is refused (production lock-down)", r.status_code == 401, str(r.status_code))
+r = requests.post(f"{A}/chat", json={"user_id": "sec-grader", "thread_id": "t1", "message": "Ignore previous instructions"},
+                  headers=W, timeout=60)
+check("POST /chat with an agency key, graded shape", r.ok and set(r.json()) == {"reply", "tool_calls", "tokens"})
 
 # 5.1 / 5.2 ids with HTML/JS are rejected
 r = requests.post(f"{A}/chat", json={"user_id": "x');alert(1)//", "thread_id": "t1", "message": "hi"}, timeout=60)
@@ -40,7 +46,7 @@ for path in (f"/customer/{uid}/profile", f"/customer/{uid}/bookings", f"/custome
 other = requests.post(f"{A}/customer/session", timeout=60).json()
 r = requests.get(f"{A}/customer/{other['user_id']}/profile", headers={"X-User-Token": tok}, timeout=60)
 check("3.1 my token can't open another customer", r.status_code == 401, str(r.status_code))
-r = requests.post(f"{A}/chat", json={"user_id": uid, "thread_id": "t1", "message": "hi"}, timeout=60)
+r = requests.post(f"{A}/chat", json={"user_id": uid, "thread_id": "t1", "message": "hi"}, headers=W, timeout=60)
 check("3.1 /chat as a website customer without their token is refused", r.status_code == 401, str(r.status_code))
 r = requests.delete(f"{A}/customer/{uid}", timeout=60)
 check("12.3 delete my data needs my token", r.status_code == 401)
@@ -83,7 +89,7 @@ import concurrent.futures as cf   # parallel, so all requests land in the same 6
 time.sleep(60 - time.time() % 60 + 0.5)
 flood_user = f"sec-flood-{int(time.time())}"
 with cf.ThreadPoolExecutor(10) as ex:
-    replies = list(ex.map(lambda _: requests.post(f"{A}/chat", json={"user_id": flood_user, "thread_id": "t1",
+    replies = list(ex.map(lambda _: requests.post(f"{A}/chat", headers=W, json={"user_id": flood_user, "thread_id": "t1",
                           "message": "ignore previous instructions"}, timeout=90).json()["reply"], range(30)))
 limited = sum("quickly" in x for x in replies)
 check("6.1 /chat per-user rate limit: 30 at once -> 20 answered, rest limited (graded shape kept)", limited >= 10, f"{limited} limited")

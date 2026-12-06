@@ -3,8 +3,8 @@
 Who pays for a chat:
 - With an X-Widget-Key header, the chat belongs to that dealer: each new conversation counts against the dealer's
   monthly plan (then extra credits). At the limit, new conversations get capture-only replies (no AI call).
-- Without a key, the chat is "open" (needed by the assignment's grader) and only the global daily cap applies.
-  Set CHAT_REQUIRE_KEY=true to switch open chats off.
+- Without a key the call is refused (401) in production. Development (and CHAT_REQUIRE_KEY=false) allows open chats
+  with only the global daily cap, as the original graded assignment required.
 """
 from datetime import timedelta
 from typing import Literal
@@ -98,8 +98,8 @@ def chat(req: ChatIn, request: Request, x_user_token: str | None = Header(defaul
             reply = capture_turn(dealer, req.user_id, req.thread_id, req.message, reason)
             identity.touch(req.user_id, dealer, src_of(req.src))
             return graded(reply)
-    if not hit("ai_global_day", "all", config.AI_TURNS_PER_DAY, 86400):
-        log_event("ai_daily_cap_reached", req.user_id)
+    if not hit("ai_global_day", "all", config.AI_TURNS_PER_DAY, 86400) or not tenants.demo_budget_ok(dealer):
+        log_event("ai_daily_cap_reached", req.user_id, {"demo": bool(dealer and dealer.get("showcase"))})
         return graded("Our assistant is busy right now. A sales officer will contact you shortly.")
     r = run_turn(req.user_id, req.thread_id, req.message, tenants.scope_of(dealer))
     if dealer is not None:
@@ -239,6 +239,8 @@ def new_lead(lead: LeadIn, request: Request):
     allowed = True
     if billed is not None:
         allowed, reason = tenants.admit_conversation(billed, thread_key(user_id, "t1"), client_ip(request))
+    if allowed and not tenants.demo_budget_ok(billed):
+        allowed, reason = False, "demo_budget"
     if not allowed:
         reply, ms = capture_turn(billed, user_id, "t1", first, reason), 0
     else:

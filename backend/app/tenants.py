@@ -185,6 +185,7 @@ def summary(dealer: dict) -> dict:
 
 
 NEW_CONVERSATIONS_PER_IP_PER_HOUR = 10   # stops someone burning a dealer's allowance with its public widget key
+SHOWCASE_NEW_CONVERSATIONS_PER_IP_PER_HOUR = 30   # public demo: more room to try it, its own daily AI budget caps cost
 
 
 def admit_conversation(dealer: dict, thread: str, ip: str | None = None) -> tuple[bool, str]:
@@ -201,7 +202,8 @@ def admit_conversation(dealer: dict, thread: str, ip: str | None = None) -> tupl
         return bool(seen["allowed"]), "ongoing" if seen["allowed"] else "limit"
     if ip is not None:
         from app.security import hit
-        if not hit("new_conv_ip", f"{dealer['id']}|{ip}", NEW_CONVERSATIONS_PER_IP_PER_HOUR, 3600):
+        cap = SHOWCASE_NEW_CONVERSATIONS_PER_IP_PER_HOUR if dealer.get("showcase") else NEW_CONVERSATIONS_PER_IP_PER_HOUR
+        if not hit("new_conv_ip", f"{dealer['id']}|{ip}", cap, 3600):
             return False, "too_many_new"
     with engine.begin() as c:
         included = plan_of(dealer)["conversations"]
@@ -294,3 +296,11 @@ def require_channel(dealer: dict, kind: str):
     if not allows_channel(dealer, kind):
         raise HTTPException(403, f"{CHANNEL_NAMES.get(kind, kind)} isn't included in the {plan_of(dealer)['name']} plan. "
                                  "Upgrade to use it.")
+
+
+def demo_budget_ok(dealer: dict | None) -> bool:
+    """Showcase (public demo) dealers share their own daily AI budget, separate from paying agencies."""
+    if not dealer or not dealer.get("showcase"):
+        return True
+    from app.security import hit
+    return hit("ai_showcase_day", "all", config.SHOWCASE_AI_TURNS_PER_DAY, 86400)
